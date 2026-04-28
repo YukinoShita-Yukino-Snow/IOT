@@ -1,12 +1,36 @@
 import cv2
 from PyQt5 import QtCore, QtGui, QtWidgets
 import matplotlib
+from matplotlib import font_manager
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
+from matplotlib.font_manager import FontProperties
 matplotlib.use("Qt5Agg")
 import sys
-sys.path.append('../')
+import os
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from recognition import *
+from model import CLASS_NAMES
+
+
+matplotlib.rcParams["axes.unicode_minus"] = False
+
+
+def resolve_chart_font():
+    candidates = [
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "simsun.ttc")),
+        r"C:\Windows\Fonts\msyh.ttc",
+        r"C:\Windows\Fonts\simhei.ttf",
+        r"C:\Windows\Fonts\simsun.ttc",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                font_manager.fontManager.addfont(path)
+            except Exception:
+                pass
+            return FontProperties(fname=path)
+    return None
 
 
 class UI(object):
@@ -58,6 +82,9 @@ class UI(object):
         self.graphicsView = QtWidgets.QGraphicsView(form)
         self.graphicsView.setGeometry(QtCore.QRect(360, 210, 800, 500))
         self.graphicsView.setObjectName("graphicsView")
+        self.graphicsView.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.graphicsView.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.graphicsView.setFrameShape(QtWidgets.QFrame.NoFrame)
         self.label_result = QtWidgets.QLabel(form)
         self.label_result.setGeometry(QtCore.QRect(361, 21, 71, 16))
         self.label_result.setObjectName("label_result")
@@ -66,7 +93,8 @@ class UI(object):
         self.label_emotion.setObjectName("label_emotion")
         self.label_emotion.setAlignment(QtCore.Qt.AlignCenter)
         self.label_bar = QtWidgets.QLabel(form)
-        self.label_bar.setGeometry(QtCore.QRect(720, 170, 80, 180))
+        self.label_bar.setGeometry(QtCore.QRect(690, 165, 140, 24))
+        self.label_bar.setAlignment(QtCore.Qt.AlignCenter)
         self.label_bar.setObjectName("label_bar")
         self.line = QtWidgets.QFrame(form)
         self.line.setGeometry(QtCore.QRect(361, 150, 800, 16))
@@ -100,11 +128,14 @@ class UI(object):
         # 显示原图
         if file_name is not None and file_name != "":
             self.show_raw_img(file_name)
-            emotion, possibility = predict_expression(file_name, self.model)
+            emotion, possibility, _ = predict_expression(file_name, self.model)
             self.show_results(emotion, possibility)
 
     def show_raw_img(self, filename):
-        img = cv2.imread(filename)
+        # 使用 np.fromfile 处理中文路径
+        import numpy as np
+        img_array = np.fromfile(filename, dtype=np.uint8)
+        img = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
         frame = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), (320, 240))
         self.label_raw_pic.setPixmap(QtGui.QPixmap.fromImage(
                     QtGui.QImage(frame.data, frame.shape[1], frame.shape[0], 3 * frame.shape[1],
@@ -116,20 +147,26 @@ class UI(object):
         # 显示emoji
         if emotion != 'no':
             img = cv2.imread('./assets/icons/' + str(emotion) + '.png')
-            frame = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), (100, 100))
-            self.label_rst.setPixmap(QtGui.QPixmap.fromImage(
-                QtGui.QImage(frame.data, frame.shape[1], frame.shape[0], 3 * frame.shape[1],
-                             QtGui.QImage.Format_RGB888)))
+            if img is not None:
+                frame = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), (100, 100))
+                self.label_rst.setPixmap(QtGui.QPixmap.fromImage(
+                    QtGui.QImage(frame.data, frame.shape[1], frame.shape[0], 3 * frame.shape[1],
+                                 QtGui.QImage.Format_RGB888)))
+            else:
+                self.label_rst.setText(QtCore.QCoreApplication.translate("Form", emotion))
         else:
             self.label_rst.setText(QtCore.QCoreApplication.translate("Form", "no result"))
         # 显示直方图
         self.show_bars(list(possibility))
 
     def show_bars(self, possbility):
-        dr = MyFigureCanvas()
+        view_width = max(640, self.graphicsView.viewport().width() - 20)
+        view_height = max(360, self.graphicsView.viewport().height() - 20)
+        dr = MyFigureCanvas(width=view_width / 100.0, height=view_height / 100.0, dpi=100)
         dr.draw_(possbility)
         graphicscene = QtWidgets.QGraphicsScene()
         graphicscene.addWidget(dr)
+        graphicscene.setSceneRect(0, 0, view_width, view_height)
         self.graphicsView.setScene(graphicscene)
         self.graphicsView.show()
 
@@ -146,7 +183,8 @@ class UI(object):
         faces_gray = []
         for (x, y, w, h) in faces:
             face_img_gray = img_gray[y:y + h + 10, x:x + w + 10]
-            face_img_gray = cv2.resize(face_img_gray, (48, 48))
+            image_size = int(self.model.input_shape[1])
+            face_img_gray = cv2.resize(face_img_gray, (image_size, image_size))
             faces_gray.append(face_img_gray)
         return faces_gray
 
@@ -158,7 +196,18 @@ class MyFigureCanvas(FigureCanvas):
         FigureCanvas.__init__(self, fig)
         self.setParent(parent)
         self.axes = fig.add_subplot(111)
+        self.cn_font = resolve_chart_font()
 
     def draw_(self, possibility):
-        x = ['anger', 'disgust', 'fear', 'happy', 'sad', 'surprised', 'neutral', 'contempt']
+        x = CLASS_NAMES
+        self.axes.clear()
         self.axes.bar(x, possibility, align='center')
+        self.axes.set_ylim(0, 1.0)
+        self.axes.set_xlabel("")
+        if self.cn_font is not None:
+            for label in self.axes.get_xticklabels() + self.axes.get_yticklabels():
+                label.set_fontproperties(self.cn_font)
+        else:
+            pass
+        self.axes.tick_params(axis='x', labelrotation=0, labelsize=10)
+        self.figure.subplots_adjust(left=0.08, right=0.98, bottom=0.18, top=0.95)

@@ -29,9 +29,13 @@ class blazeFaceDetector():
 
 	def initializeModel(self, type):
 		if type == "front":
-			self.interpreter = tf.lite.Interpreter(model_path=os.path.join(current_path, "./weights/face_detection_front.tflite"))
+			model_path = os.path.join(current_path, "./weights/face_detection_front.tflite")
 		elif type =="back":
-			self.interpreter = tf.lite.Interpreter(model_path=os.path.join(current_path, "./weights/face_detection_back.tflite"))
+			model_path = os.path.join(current_path, "./weights/face_detection_back.tflite")
+		# 使用 with open 处理中文路径
+		with open(model_path, 'rb') as f:
+			model_content = f.read()
+		self.interpreter = tf.lite.Interpreter(model_content=model_content)
 		self.interpreter.allocate_tensors()
 
 		# Get model info

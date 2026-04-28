@@ -4,6 +4,7 @@ datetime: 2019/6/18 17:39
 desc: 一些工具库
 """
 from tensorflow.keras.preprocessing.image import load_img, img_to_array
+from model import CLASS_NAMES, IMAGE_SIZE
 
 
 def get_fer2013_images():
@@ -131,21 +132,10 @@ def expression_analysis(distribution_possibility):
     import numpy as np
     import matplotlib.pyplot as plt
     import os
-    # 定义8种表情
-    emotions = {
-        '0': 'anger',
-        '1': 'disgust',
-        '2': 'fear',
-        '3': 'happy',
-        '4': 'sad',
-        '5': 'surprised',
-        '6': 'neutral',
-        '7': 'contempt'
-    }
-    y_position = np.arange(len(emotions))
+    y_position = np.arange(len(CLASS_NAMES))
     plt.figure()
     plt.bar(y_position, distribution_possibility, align='center', alpha=0.5)
-    plt.xticks(y_position, list(emotions.values()))
+    plt.xticks(y_position, CLASS_NAMES)
     plt.ylabel('possibility')
     plt.title('predict result')
     if not os.path.exists('../results'):
@@ -160,8 +150,8 @@ def load_test_image(path):
     :param path:
     :return:
     """
-    img = load_img(path, target_size=(48, 48), color_mode="grayscale")
-    img = img_to_array(img) / 255.
+    img = load_img(path, target_size=(IMAGE_SIZE, IMAGE_SIZE), color_mode="grayscale")
+    img = img_to_array(img).astype("float32")
     return img
 
 
@@ -179,8 +169,6 @@ def index2emotion(index=0, kind='cn'):
         '伤心': 'sad',
         '惊讶': 'surprised',
         '中性': 'neutral',
-        '蔑视': 'contempt'
-
     }
     if kind == 'cn':
         return list(emotions.keys())[index]
@@ -234,7 +222,7 @@ def get_faces_from_gray_image(img_path):
     faces_gray = []
     for (x, y, w, h) in faces:
         face_img_gray = img_gray[y:y + h + 10, x:x + w + 10]
-        face_img_gray = cv2.resize(face_img_gray, (48, 48))
+        face_img_gray = cv2.resize(face_img_gray, (IMAGE_SIZE, IMAGE_SIZE))
         faces_gray.append(face_img_gray)
     return faces_gray
 
@@ -250,7 +238,7 @@ def get_feature_map(model, layer_index, channels, input_img=None):
     """
     if not input_img:
         input_img = load_test_image('../data/demo.jpg')
-        input_img.shape = (1, 48, 48, 1)
+        input_img.shape = (1, IMAGE_SIZE, IMAGE_SIZE, 1)
     from keras import backend as K
     layer = K.function([model.layers[0].input], [model.layers[layer_index+1].output])
     feature_map = layer([input_img])[0]
