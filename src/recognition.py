@@ -10,6 +10,16 @@ from utils import index2emotion, expression_analysis, cv2_img_add_text
 from blazeface import blaze_detect
 from model import NUM_CLASSES
 
+NO_FACE_MESSAGE = (
+    "未成功检测到人脸，可能的原因是：\n"
+    "人脸太小\n"
+    "人脸角度太偏\n"
+    "遮挡严重\n"
+    "光照太差\n"
+    "多人远景\n"
+    "卡通形象检测不正确等"
+)
+
 
 def face_detect(img_path, model_selection="default"):
     """
@@ -115,8 +125,8 @@ def predict_expression(img_path, model):
     image_size = int(model.input_shape[1])
 
     img, img_gray, faces = face_detect(img_path, 'blazeface')
-    if len(faces) == 0:
-        return 'no', [0] * NUM_CLASSES, []
+    if faces is None or len(faces) == 0:
+        return 'no_face', [0] * NUM_CLASSES, []
 
     sorted_faces = sort_faces_by_priority(faces, img.shape)
     face_results = []

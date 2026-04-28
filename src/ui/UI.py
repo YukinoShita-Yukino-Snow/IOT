@@ -129,6 +129,16 @@ class UI(object):
         if file_name is not None and file_name != "":
             self.show_raw_img(file_name)
             emotion, possibility, _ = predict_expression(file_name, self.model)
+            if emotion == 'no_face':
+                QtWidgets.QMessageBox.warning(
+                    None,
+                    "未检测到人脸",
+                    NO_FACE_MESSAGE,
+                )
+                self.label_emotion.setText(QtCore.QCoreApplication.translate("Form", "null"))
+                self.label_rst.setText(QtCore.QCoreApplication.translate("Form", "Result"))
+                self.show_bars([0] * len(CLASS_NAMES))
+                return
             self.show_results(emotion, possibility)
 
     def show_raw_img(self, filename):
@@ -177,7 +187,7 @@ class UI(object):
         :return:
         """
         img, img_gray, faces = face_detect(img_path, 'blazeface')
-        if len(faces) == 0:
+        if faces is None or len(faces) == 0:
             return None
         # 遍历每一个脸
         faces_gray = []
